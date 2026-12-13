@@ -1,0 +1,391 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-.]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isOwnerAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'mostafa2006m10@gmail.com' &&
+         request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isBoundedStringList(lst, maxSize) {
+      return lst is list && lst.size() <= maxSize && (lst.size() == 0 || lst[0] is string);
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+             data.role in ['student', 'owner'] &&
+             data.preferredLanguage in ['ar', 'en'] &&
+             (!('completedLessonsCount' in data) || (data.completedLessonsCount is int && data.completedLessonsCount >= 0)) &&
+             (!('casesSolvedCount' in data) || (data.casesSolvedCount is int && data.casesSolvedCount >= 0)) &&
+             (!('casesCorrectCount' in data) || (data.casesCorrectCount is int && data.casesCorrectCount >= 0)) &&
+             (!('flashcardsReviewedCount' in data) || (data.flashcardsReviewedCount is int && data.flashcardsReviewedCount >= 0)) &&
+             (!('streakDays' in data) || (data.streakDays is int && data.streakDays >= 0)) &&
+             (!('achievements' in data) || isBoundedStringList(data.achievements, 30)) &&
+             (!('recentLessons' in data) || isBoundedStringList(data.recentLessons, 20)) &&
+             (!('recentCases' in data) || isBoundedStringList(data.recentCases, 20)) &&
+             (!('bookmarkedIds' in data) || isBoundedStringList(data.bookmarkedIds, 100));
+    }
+
+    function isValidCaseAttempt(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.caseId is string && data.caseId.size() >= 1 && data.caseId.size() <= 128 &&
+             data.selectedIndex is int && data.selectedIndex >= 0 && data.selectedIndex <= 10 &&
+             data.correct is bool &&
+             data.hintsUsed is int && data.hintsUsed >= 0 && data.hintsUsed <= 10 &&
+             data.responseTimeSec is int && data.responseTimeSec >= 0 && data.responseTimeSec <= 86400;
+    }
+
+    function isValidFlashcardProgress(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.cardId is string && data.cardId.size() >= 1 && data.cardId.size() <= 128 &&
+             data.confidence in ['know', 'review'] &&
+             data.saved is bool &&
+             data.reviewCount is int && data.reviewCount >= 0 && data.reviewCount <= 100000 &&
+             data.nextReviewEpochMs is int && data.nextReviewEpochMs >= 0;
+    }
+
+    function isValidDataSource(data) {
+      return data.sourceTitle is string && data.sourceTitle.size() >= 1 && data.sourceTitle.size() <= 160 &&
+             data.provider is string && data.provider.size() >= 1 && data.provider.size() <= 120 &&
+             data.originalUrl is string && data.originalUrl.size() >= 8 && data.originalUrl.size() <= 500 &&
+             data.datasetIdentifier is string && data.datasetIdentifier.size() >= 1 && data.datasetIdentifier.size() <= 160 &&
+             data.license is string && data.license.size() >= 1 && data.license.size() <= 160 &&
+             data.attributionText is string && data.attributionText.size() >= 1 && data.attributionText.size() <= 500 &&
+             data.commercialUseAllowed is bool &&
+             data.accessMethod is string && data.accessMethod.size() >= 1 && data.accessMethod.size() <= 120 &&
+             data.lastVerifiedDate is string && data.lastVerifiedDate.size() >= 4 && data.lastVerifiedDate.size() <= 40 &&
+             data.published is bool;
+    }
+
+    function isValidCustomResource(data) {
+      return data.resourceType in ['case', 'flashcard', 'anatomy', 'lesson'] &&
+             data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 200 &&
+             data.titleAr is string && data.titleAr.size() >= 1 && data.titleAr.size() <= 200 &&
+             data.bodyEn is string && data.bodyEn.size() >= 1 && data.bodyEn.size() <= 2000 &&
+             data.bodyAr is string && data.bodyAr.size() >= 1 && data.bodyAr.size() <= 2000 &&
+             data.modality is string && data.modality.size() >= 1 && data.modality.size() <= 40 &&
+             data.bodyRegion is string && data.bodyRegion.size() >= 1 && data.bodyRegion.size() <= 80 &&
+             data.sourceUrl is string && data.sourceUrl.size() >= 8 && data.sourceUrl.size() <= 500 &&
+             data.license is string && data.license.size() >= 1 && data.license.size() <= 160 &&
+             data.attribution is string && data.attribution.size() >= 1 && data.attribution.size() <= 400 &&
+             data.accessTier in ['free', 'pro'] &&
+             data.published is bool &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidErrorReport(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+             data.targetType is string && data.targetType.size() >= 1 && data.targetType.size() <= 60 &&
+             data.description is string && data.description.size() >= 5 && data.description.size() <= 1000 &&
+             data.status in ['open', 'resolved'];
+    }
+
+    function isValidSubscription(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.tier in ['free', 'pro'] &&
+             data.status in ['active', 'suspended'] &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isOwnerAdmin());
+      allow list: if isOwnerAdmin();
+      allow create, update, delete: if isOwnerAdmin() && isValidId(adminUid);
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isOwnerAdmin());
+      allow list: if isOwnerAdmin();
+
+      allow create: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       (incoming().role == 'student' || isOwnerAdmin()) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'email', 'role', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'role', 'preferredLanguage',
+                         'completedLessonsCount', 'casesSolvedCount', 'casesCorrectCount',
+                         'flashcardsReviewedCount', 'streakDays', 'achievements',
+                         'recentLessons', 'recentCases', 'bookmarkedIds',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time && (
+                         isOwnerAdmin() ||
+                         (isOwner(userId) &&
+                          incoming().role == existing().role &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'displayName', 'preferredLanguage', 'completedLessonsCount',
+                            'casesSolvedCount', 'casesCorrectCount', 'flashcardsReviewedCount',
+                            'streakDays', 'achievements', 'recentLessons', 'recentCases',
+                            'bookmarkedIds', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isOwnerAdmin());
+
+      match /case_attempts/{attemptId} {
+        allow get: if isValidId(userId) && isValidId(attemptId) && (isOwner(userId) || isOwnerAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isOwnerAdmin());
+        allow create: if isValidId(userId) && isValidId(attemptId) &&
+                         isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'caseId', 'selectedIndex', 'correct', 'hintsUsed', 'responseTimeSec', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'caseId', 'selectedIndex', 'correct', 'hintsUsed', 'responseTimeSec', 'createdAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         isValidCaseAttempt(incoming());
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(attemptId) && (isOwner(userId) || isOwnerAdmin());
+      }
+
+      match /flashcard_progress/{cardId} {
+        allow get: if isValidId(userId) && isValidId(cardId) && (isOwner(userId) || isOwnerAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isOwnerAdmin());
+        allow create: if isValidId(userId) && isValidId(cardId) &&
+                         isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().cardId == cardId &&
+                         incoming().keys().hasAll(['userId', 'cardId', 'confidence', 'saved', 'reviewCount', 'nextReviewEpochMs', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'cardId', 'confidence', 'saved', 'reviewCount', 'nextReviewEpochMs', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidFlashcardProgress(incoming());
+        allow update: if isValidId(userId) && isValidId(cardId) &&
+                         isOwner(userId) &&
+                         isValidFlashcardProgress(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().cardId == existing().cardId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['confidence', 'saved', 'reviewCount', 'nextReviewEpochMs', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(cardId) && (isOwner(userId) || isOwnerAdmin());
+      }
+    }
+
+    match /data_sources/{sourceId} {
+      allow get: if isSignedIn() && isValidId(sourceId) && (existing().published == true || isOwnerAdmin());
+      allow list: if isSignedIn() && (existing().published == true || isOwnerAdmin());
+      allow create: if isValidId(sourceId) && isOwnerAdmin() &&
+                       incoming().keys().hasAll([
+                         'sourceTitle', 'provider', 'originalUrl', 'datasetIdentifier',
+                         'license', 'attributionText', 'commercialUseAllowed',
+                         'accessMethod', 'lastVerifiedDate', 'published', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'sourceTitle', 'provider', 'originalUrl', 'datasetIdentifier',
+                         'license', 'attributionText', 'commercialUseAllowed',
+                         'accessMethod', 'lastVerifiedDate', 'published', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidDataSource(incoming());
+      allow update: if isValidId(sourceId) && isOwnerAdmin() &&
+                       isValidDataSource(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'sourceTitle', 'provider', 'originalUrl', 'datasetIdentifier',
+                         'license', 'attributionText', 'commercialUseAllowed',
+                         'accessMethod', 'lastVerifiedDate', 'published', 'updatedAt'
+                       ]);
+      allow delete: if isValidId(sourceId) && isOwnerAdmin();
+    }
+
+    match /custom_resources/{resourceId} {
+      allow get: if isSignedIn() && isValidId(resourceId) && (existing().published == true || isOwnerAdmin());
+      allow list: if isSignedIn() && (existing().published == true || isOwnerAdmin());
+      allow create: if isValidId(resourceId) && isOwnerAdmin() &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'resourceType', 'titleEn', 'titleAr', 'bodyEn', 'bodyAr',
+                         'modality', 'bodyRegion', 'sourceUrl', 'license', 'attribution',
+                         'accessTier', 'published', 'createdByUid', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'resourceType', 'titleEn', 'titleAr', 'bodyEn', 'bodyAr',
+                         'modality', 'bodyRegion', 'sourceUrl', 'license', 'attribution',
+                         'accessTier', 'published', 'createdByUid', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidCustomResource(incoming());
+      allow update: if isValidId(resourceId) && isOwnerAdmin() &&
+                       isValidCustomResource(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'resourceType', 'titleEn', 'titleAr', 'bodyEn', 'bodyAr',
+                         'modality', 'bodyRegion', 'sourceUrl', 'license', 'attribution',
+                         'accessTier', 'published', 'updatedAt'
+                       ]);
+      allow delete: if isValidId(resourceId) && isOwnerAdmin();
+    }
+
+    match /error_reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && (existing().userId == request.auth.uid || isOwnerAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isOwnerAdmin());
+      allow create: if isSignedIn() && isValidId(reportId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'open' &&
+                       incoming().keys().hasAll(['userId', 'targetId', 'targetType', 'description', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'targetId', 'targetType', 'description', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidErrorReport(incoming());
+      allow update: if isValidId(reportId) && isOwnerAdmin() &&
+                       isValidErrorReport(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'description', 'updatedAt']);
+      allow delete: if isValidId(reportId) && isOwnerAdmin();
+    }
+
+    function isValidAnatomySourcePolicy(data) {
+      return data.sourceKey in ['zygote_body', 'biodigital_human', 'teachmeanatomy'] &&
+             data.sourceName is string && data.sourceName.size() >= 1 && data.sourceName.size() <= 160 &&
+             data.provider is string && data.provider.size() >= 1 && data.provider.size() <= 160 &&
+             data.originalUrl is string && data.originalUrl.size() >= 8 && data.originalUrl.size() <= 500 &&
+             data.resourceCategory is string && data.resourceCategory.size() >= 1 && data.resourceCategory.size() <= 120 &&
+             data.licenseStatus is string && data.licenseStatus.size() >= 1 && data.licenseStatus.size() <= 300 &&
+             data.embeddingPermitted is bool &&
+             data.commercialUsePermitted is bool &&
+             data.embedUrl is string && data.embedUrl.size() <= 500 &&
+             data.accessTier in ['free', 'pro'] &&
+             data.connectionStatus is string && data.connectionStatus.size() >= 1 && data.connectionStatus.size() <= 60 &&
+             data.connectionDetail is string && data.connectionDetail.size() <= 600 &&
+             data.lastVerifiedAt is string && data.lastVerifiedAt.size() <= 60 &&
+             data.published is bool;
+    }
+
+    function isValidOwnerIntegration(data) {
+      return data.sourceKey in ['zygote_body', 'biodigital_human', 'teachmeanatomy'] &&
+             data.developerKey is string && data.developerKey.size() <= 256 &&
+             data.backendProxyUrl is string && data.backendProxyUrl.size() <= 500 &&
+             data.biodigitalModelId is string && data.biodigitalModelId.size() <= 256 &&
+             data.apiAuthVerified is bool &&
+             data.viewerLoadVerified is bool &&
+             data.lastTestStatus is string && data.lastTestStatus.size() <= 80 &&
+             data.lastTestHttpCode is int && data.lastTestHttpCode >= 0 && data.lastTestHttpCode <= 999 &&
+             data.lastTestDetail is string && data.lastTestDetail.size() <= 800;
+    }
+
+    match /anatomy_source_policies/{sourceId} {
+      allow get: if isSignedIn() && isValidId(sourceId) && (existing().published == true || isOwnerAdmin());
+      allow list: if isSignedIn() && (existing().published == true || isOwnerAdmin());
+      allow create: if isValidId(sourceId) && isOwnerAdmin() &&
+                       incoming().keys().hasAll([
+                         'sourceKey', 'sourceName', 'provider', 'originalUrl', 'resourceCategory',
+                         'licenseStatus', 'embeddingPermitted', 'commercialUsePermitted', 'embedUrl',
+                         'accessTier', 'connectionStatus', 'connectionDetail', 'lastVerifiedAt',
+                         'published', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'sourceKey', 'sourceName', 'provider', 'originalUrl', 'resourceCategory',
+                         'licenseStatus', 'embeddingPermitted', 'commercialUsePermitted', 'embedUrl',
+                         'accessTier', 'connectionStatus', 'connectionDetail', 'lastVerifiedAt',
+                         'published', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidAnatomySourcePolicy(incoming());
+      allow update: if isValidId(sourceId) && isOwnerAdmin() &&
+                       isValidAnatomySourcePolicy(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'sourceKey', 'sourceName', 'provider', 'originalUrl', 'resourceCategory',
+                         'licenseStatus', 'embeddingPermitted', 'commercialUsePermitted', 'embedUrl',
+                         'accessTier', 'connectionStatus', 'connectionDetail', 'lastVerifiedAt',
+                         'published', 'updatedAt'
+                       ]);
+      allow delete: if isValidId(sourceId) && isOwnerAdmin();
+    }
+
+    match /owner_integrations/{sourceId} {
+      allow get, list: if isOwnerAdmin();
+      allow create: if isValidId(sourceId) && isOwnerAdmin() &&
+                       incoming().keys().hasAll([
+                         'sourceKey', 'developerKey', 'backendProxyUrl', 'biodigitalModelId',
+                         'apiAuthVerified', 'viewerLoadVerified', 'lastTestStatus',
+                         'lastTestHttpCode', 'lastTestDetail', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'sourceKey', 'developerKey', 'backendProxyUrl', 'biodigitalModelId',
+                         'apiAuthVerified', 'viewerLoadVerified', 'lastTestStatus',
+                         'lastTestHttpCode', 'lastTestDetail', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidOwnerIntegration(incoming());
+      allow update: if isValidId(sourceId) && isOwnerAdmin() &&
+                       isValidOwnerIntegration(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'sourceKey', 'developerKey', 'backendProxyUrl', 'biodigitalModelId',
+                         'apiAuthVerified', 'viewerLoadVerified', 'lastTestStatus',
+                         'lastTestHttpCode', 'lastTestDetail', 'updatedAt'
+                       ]);
+      allow delete: if isValidId(sourceId) && isOwnerAdmin();
+    }
+
+    match /subscriptions/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isOwnerAdmin());
+      allow list: if isOwnerAdmin();
+      allow create: if isValidId(userId) && isOwnerAdmin() &&
+                       incoming().userId == userId &&
+                       incoming().updatedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'tier', 'status', 'updatedBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'tier', 'status', 'updatedBy', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidSubscription(incoming());
+      allow update: if isValidId(userId) && isOwnerAdmin() &&
+                       isValidSubscription(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedBy == request.auth.uid &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['tier', 'status', 'updatedBy', 'updatedAt']);
+      allow delete: if isValidId(userId) && isOwnerAdmin();
+    }
+  }
+}

@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>RT.Mustafaa 3D Anatomy Viewer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #13294B 0%, #070E1A 100%);
+      touch-action: none;
+      font-family: sans-serif;
+    }
+    #canvas-container {
+      width: 100%;
+      height: 100%;
+      position: relative;
+    }
+    #hud {
+      position: absolute;
+      bottom: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      color: #CBD5E1;
+      font-size: 11px;
+      background: rgba(7, 14, 26, 0.72);
+      border: 1px solid rgba(212, 175, 55, 0.25);
+      border-radius: 8px;
+      padding: 6px 10px;
+    }
+    #hud span.gold { color: #D4AF37; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+  <div id="hud">
+    <span id="hud-status">BodyParts3D Engine Ready</span>
+    <span class="gold" id="hud-count">0 meshes</span>
+  </div>
+
+  <script src="./three.min.js"></script>
+  <script src="./OrbitControls.js"></script>
+  <script src="./STLLoader.js"></script>
+  <script>
+    (function () {
+      const container = document.getElementById('canvas-container');
+      const hudStatus = document.getElementById('hud-status');
+      const hudCount = document.getElementById('hud-count');
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(45, container.clientWidth / Math.max(container.clientHeight, 1), 0.1, 2000);
+      camera.position.set(0, 12, 26);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      container.appendChild(renderer.domElement);
+
+      const controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.08;
+      controls.enablePan = true;
+      controls.minDistance = 2;
+      controls.maxDistance = 120;
+
+      // Clinical Studio Lighting
+      const hemi = new THREE.HemisphereLight(0xeef4ff, 0x16263d, 0.75);
+      scene.add(hemi);
+      const keyLight = new THREE.DirectionalLight(0xffffff, 0.95);
+      keyLight.position.set(25, 45, 35);
+      scene.add(keyLight);
+      const fillLight = new THREE.DirectionalLight(0x9ec5ff, 0.45);
+      fillLight.position.set(-30, 15, -25);
+      scene.add(fillLight);
+      const rimLight = new THREE.DirectionalLight(0xd4af37, 0.3);
+      rimLight.position.set(0, -25, -35);
+      scene.add(rimLight);
+
+      const gridHelper = new THREE.GridHelper(30, 30, 0x264166, 0x13253e);
+      gridHelper.position.y = -2;
+      scene.add(gridHelper);
+
+      const rootGroup = new THREE.Group();
+      scene.add(rootGroup);
+
+      const loader = new THREE.STLLoader();
+      const meshCache = new Map(); // id -> { mesh, spec }
+      const loadingSet = new Set();
+      let selectedId = null;
+      let ghostMode = false;
+      let radiologyMode = false;
+
+      function notifyAndroid(method, ...args) {
+        try {
+          if (window.AndroidBridge && typeof window.AndroidBridge[method] === 'function') {
+            window.AndroidBridge[method](...args);
+          }
+        } catch (e) {
+          console.error('Bridge error:', e);
+        }
+      }
+
+      function applyMaterialStyle(entry) {
+        const { mesh, spec } = entry;
+        const isSelected = spec.id === selectedId;
+        if (isSelected) {
+          mesh.material.color.setHex(0xD4AF37);
+          mesh.material.emissive.setHex(0x4A3800);
+          mesh.material.opacity = 1.0;
+          mesh.material.transparent = false;
+        } else if (radiologyMode) {
+          const isBone = spec.system === 'SKELETON';
+          mesh.material.color.setHex(isBone ? 0xF1F5F9 : 0x5B7A9D);
+          mesh.material.emissive.setHex(isBone ? 0x1E293B : 0x091320);
+          mesh.material.opacity = isBone ? 0.95 : 0.28;
+          mesh.material.transparent = !isBone;
+        } else {
+          mesh.material.color.set(spec.colorHex || '#E2E8F0');
+          mesh.material.emissive.setHex(0x000000);
+          mesh.material.opacity = ghostMode ? 0.42 : 0.96;
+          mesh.material.transparent = ghostMode;
+        }
+        mesh.material.needsUpdate = true;
+      }
+
+      function updateHud() {
+        let visibleCount = 0;
+        meshCache.forEach(entry => { if (entry.mesh.visible) visibleCount++; });
+        hudCount.textContent = visibleCount + ' / ' + meshCache.size + ' STL';
+      }
+
+      function fitCameraToVisible() {
+        const box = new THREE.Box3();
+        let hasVisible = false;
+        meshCache.forEach(entry => {
+          if (entry.mesh.visible) {
+            box.expandByObject(entry.mesh);
+            hasVisible = true;
+          }
+        });
+        if (!hasVisible || box.isEmpty()) return;
+
+        const center = box.getCenter(new THREE.Vector3());
+        const size = box.getSize(new THREE.Vector3());
+        const maxDim = Math.max(size.x, size.y, size.z, 1.5);
+        const fov = camera.fov * (Math.PI / 180);
+        const dist = (maxDim / 2) / Math.tan(fov / 2) * 1.45;
+
+        controls.target.copy(center);
+        camera.position.set(center.x + dist * 0.22, center.y + dist * 0.12, center.z + dist);
+        camera.near = Math.max(0.05, dist * 0.01);
+        camera.far = Math.max(500, dist * 20);
+        camera.updateProjectionMatrix();
+        controls.update();
+
+        gridHelper.position.y = box.min.y - 0.5;
+      }
+
+      function loadSingleStructure(spec, shouldAutoFrame) {
+        if (meshCache.has(spec.id)) {
+          const entry = meshCache.get(spec.id);
+          entry.spec = spec;
+          entry.mesh.visible = !!spec.visible;
+          applyMaterialStyle(entry);
+          updateHud();
+          if (shouldAutoFrame) fitCameraToVisible();
+          return;
+        }
+        if (loadingSet.has(spec.id)) return;
+        loadingSet.add(spec.id);
+        hudStatus.textContent = 'Loading ' + spec.nameEn + '...';
+        notifyAndroid('onAssetStatus', spec.id, 'loading', '');
+
+        loader.load(
+          spec.stlUrl,
+          function (geometry) {
+            loadingSet.delete(spec.id);
+            geometry.rotateX(-Math.PI / 2);
+            geometry.scale(0.01, 0.01, 0.01);
+            geometry.computeVertexNormals();
+
+            const mat = new THREE.MeshPhongMaterial({
+              color: new THREE.Color(spec.colorHex || '#E2E8F0'),
+              specular: new THREE.Color(0x223344),
+              shininess: 38,
+              side: THREE.DoubleSide
+            });
+            const mesh = new THREE.Mesh(geometry, mat);
+            mesh.userData.fmaId = spec.id;
+            mesh.visible = !!spec.visible;
+            rootGroup.add(mesh);
+
+            const entry = { mesh, spec };
+            meshCache.set(spec.id, entry);
+            applyMaterialStyle(entry);
+            updateHud();
+            hudStatus.textContent = 'BodyParts3D • ' + spec.id;
+            notifyAndroid('onAssetStatus', spec.id, 'loaded', '');
+            if (shouldAutoFrame) fitCameraToVisible();
+          },
+          undefined,
+          function (err) {
+            loadingSet.delete(spec.id);
+            const msg = (err && err.message) ? err.message : 'Failed to fetch STL';
+            hudStatus.textContent = 'Unavailable: ' + spec.id;
+            notifyAndroid('onAssetStatus', spec.id, 'error', msg);
+          }
+        );
+      }
+
+      window.syncStructures = function (jsonStr, autoFrame) {
+        try {
+          const list = JSON.parse(jsonStr);
+          const activeIds = new Set(list.map(x => x.id));
+          meshCache.forEach((entry, id) => {
+            if (!activeIds.has(id)) {
+              entry.mesh.visible = false;
+            }
+          });
+          list.forEach((spec, idx) => {
+            if (spec.visible || meshCache.has(spec.id)) {
+              loadSingleStructure(spec, autoFrame && idx === list.length - 1);
+            }
+          });
+          if (autoFrame) {
+            setTimeout(fitCameraToVisible, 250);
+          }
+          updateHud();
+        } catch (e) {
+          hudStatus.textContent = 'Manifest parse error';
+        }
+      };
+
+      window.selectStructure = function (id) {
+        selectedId = id;
+        meshCache.forEach(entry => applyMaterialStyle(entry));
+      };
+
+      window.setGhostMode = function (enabled) {
+        ghostMode = !!enabled;
+        meshCache.forEach(entry => applyMaterialStyle(entry));
+      };
+
+      window.setRadiologyMode = function (enabled) {
+        radiologyMode = !!enabled;
+        meshCache.forEach(entry => applyMaterialStyle(entry));
+      };
+
+      window.resetCamera = function () {
+        fitCameraToVisible();
+      };
+
+      // Raycasting on clean tap (ignoring orbit drag)
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+      let downX = 0, downY = 0;
+
+      renderer.domElement.addEventListener('pointerdown', function (e) {
+        downX = e.clientX;
+        downY = e.clientY;
+      });
+
+      renderer.domElement.addEventListener('pointerup', function (e) {
+        const dx = e.clientX - downX;
+        const dy = e.clientY - downY;
+        if (Math.hypot(dx, dy) > 10) return;
+
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+
+        const visibleMeshes = [];
+        meshCache.forEach(entry => { if (entry.mesh.visible) visibleMeshes.push(entry.mesh); });
+        const hits = raycaster.intersectObjects(visibleMeshes, false);
+        if (hits.length > 0) {
+          const hitId = hits[0].object.userData.fmaId;
+          if (hitId) {
+            selectedId = hitId;
+            meshCache.forEach(entry => applyMaterialStyle(entry));
+            notifyAndroid('onStructureSelected', hitId);
+          }
+        }
+      });
+
+      window.addEventListener('resize', function () {
+        const w = container.clientWidth;
+        const h = Math.max(container.clientHeight, 1);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      });
+
+      function animate() {
+        requestAnimationFrame(animate);
+        controls.update();
+        renderer.render(scene, camera);
+      }
+      animate();
+      notifyAndroid('onViewerReady');
+    })();
+  </script>
+</body>
+</html>

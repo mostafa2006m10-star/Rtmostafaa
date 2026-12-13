@@ -1,0 +1,175 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated student profile and learning progress summary.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["student", "owner"] },
+        "preferredLanguage": { "type": "string", "enum": ["ar", "en"] },
+        "completedLessonsCount": { "type": "integer" },
+        "casesSolvedCount": { "type": "integer" },
+        "casesCorrectCount": { "type": "integer" },
+        "flashcardsReviewedCount": { "type": "integer" },
+        "streakDays": { "type": "integer" },
+        "achievements": { "type": "array" },
+        "recentLessons": { "type": "array" },
+        "recentCases": { "type": "array" },
+        "bookmarkedIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "ServerTimestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "ServerTimestamp on update" }
+      },
+      "required": ["userId", "displayName", "email", "role", "preferredLanguage", "createdAt", "updatedAt"]
+    },
+    "CaseAttempt": {
+      "title": "CaseAttempt",
+      "description": "Student attempt history for a radiology challenge case.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "caseId": { "type": "string" },
+        "selectedIndex": { "type": "integer" },
+        "correct": { "type": "boolean" },
+        "hintsUsed": { "type": "integer" },
+        "responseTimeSec": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "caseId", "selectedIndex", "correct", "hintsUsed", "responseTimeSec", "createdAt"]
+    },
+    "FlashcardProgress": {
+      "title": "FlashcardProgress",
+      "description": "Spaced repetition and bookmark state for a radiology flashcard.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "cardId": { "type": "string" },
+        "confidence": { "type": "string", "enum": ["know", "review"] },
+        "saved": { "type": "boolean" },
+        "reviewCount": { "type": "integer" },
+        "nextReviewEpochMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "cardId", "confidence", "saved", "reviewCount", "nextReviewEpochMs", "createdAt", "updatedAt"]
+    },
+    "DataSourceRecord": {
+      "title": "DataSourceRecord",
+      "description": "Verified external medical dataset or 3D asset registry entry.",
+      "type": "object",
+      "properties": {
+        "sourceTitle": { "type": "string" },
+        "provider": { "type": "string" },
+        "originalUrl": { "type": "string" },
+        "datasetIdentifier": { "type": "string" },
+        "license": { "type": "string" },
+        "attributionText": { "type": "string" },
+        "commercialUseAllowed": { "type": "boolean" },
+        "accessMethod": { "type": "string" },
+        "lastVerifiedDate": { "type": "string" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sourceTitle", "provider", "originalUrl", "datasetIdentifier", "license", "attributionText", "commercialUseAllowed", "accessMethod", "lastVerifiedDate", "published", "createdAt", "updatedAt"]
+    },
+    "CustomResource": {
+      "title": "CustomResource",
+      "description": "Owner-curated educational case, flashcard, anatomy item, or lesson.",
+      "type": "object",
+      "properties": {
+        "resourceType": { "type": "string", "enum": ["case", "flashcard", "anatomy", "lesson"] },
+        "titleEn": { "type": "string" },
+        "titleAr": { "type": "string" },
+        "bodyEn": { "type": "string" },
+        "bodyAr": { "type": "string" },
+        "modality": { "type": "string" },
+        "bodyRegion": { "type": "string" },
+        "sourceUrl": { "type": "string" },
+        "license": { "type": "string" },
+        "attribution": { "type": "string" },
+        "accessTier": { "type": "string", "enum": ["free", "pro"] },
+        "published": { "type": "boolean" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["resourceType", "titleEn", "titleAr", "bodyEn", "bodyAr", "modality", "bodyRegion", "sourceUrl", "license", "attribution", "accessTier", "published", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "ErrorReport": {
+      "title": "ErrorReport",
+      "description": "Student-submitted report for broken links, citations, or clinical metadata issues.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "targetId": { "type": "string" },
+        "targetType": { "type": "string" },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "targetId", "targetType", "description", "status", "createdAt", "updatedAt"]
+    },
+    "SubscriptionRecord": {
+      "title": "SubscriptionRecord",
+      "description": "Owner-managed student subscription status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "tier": { "type": "string", "enum": ["free", "pro"] },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "tier", "status", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Explicit admin UID allowlist document.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "grantedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Student profile and progress summary."
+    },
+    "/users/{userId}/case_attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/CaseAttempt" },
+      "description": "Student case challenge attempt records."
+    },
+    "/users/{userId}/flashcard_progress/{cardId}": {
+      "schema": { "$ref": "#/entities/FlashcardProgress" },
+      "description": "Student flashcard spaced-repetition state."
+    },
+    "/data_sources/{sourceId}": {
+      "schema": { "$ref": "#/entities/DataSourceRecord" },
+      "description": "Central registry of verified external medical datasets and licenses."
+    },
+    "/custom_resources/{resourceId}": {
+      "schema": { "$ref": "#/entities/CustomResource" },
+      "description": "Owner-curated published educational resources."
+    },
+    "/error_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ErrorReport" },
+      "description": "Reported integration/content issues."
+    },
+    "/subscriptions/{userId}": {
+      "schema": { "$ref": "#/entities/SubscriptionRecord" },
+      "description": "Owner-controlled student subscription tiers."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Admin role allowlist."
+    }
+  }
+}

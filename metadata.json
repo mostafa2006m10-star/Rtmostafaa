@@ -1,0 +1,6 @@
+{
+  "name": "RT.Mustafaa",
+  "description": "Radiology Learning & Training Platform using authentic medical imaging datasets, 3D anatomical models, clinical cases, flashcards, and radiographic positioning.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "rtmustafaa-biodigital-proxy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Server-side Cloud Run proxy for BioDigital Content API v2.0 with Firebase Auth, owner verification, OAuth2 token caching, CORS allowlist, and rate limiting.",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test test/*.test.js"
+  }
+}
